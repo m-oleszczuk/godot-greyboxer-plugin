@@ -223,6 +223,62 @@ func raycast(ray_origin: Vector3, ray_dir: Vector3) -> Dictionary:
 	
 	return best_hit
 
+## Raycasts against vertices in this mesh to find the closest vertex near the ray.
+## Returns vertex index, or -1 if none within max_dist.
+func pick_vertex(ray_origin: Vector3, ray_dir: Vector3, max_dist: float = 0.35) -> int:
+	var best_idx: int = -1
+	var best_ray_dist: float = INF
+	var dir_norm: Vector3 = ray_dir.normalized()
+	
+	for i in range(vertices.size()):
+		var v: Vector3 = vertices[i]
+		var to_v: Vector3 = v - ray_origin
+		var proj_t: float = to_v.dot(dir_norm)
+		if proj_t < 0.0:
+			continue
+		var closest_pt: Vector3 = ray_origin + dir_norm * proj_t
+		var perp_dist: float = v.distance_to(closest_pt)
+		if perp_dist <= max_dist and proj_t < best_ray_dist:
+			best_ray_dist = proj_t
+			best_idx = i
+	
+	return best_idx
+
+## Raycasts against all edges in this mesh to find the closest edge near the ray.
+## Returns Vector2i(v0, v1) edge pair, or Vector2i(-1, -1) if none within max_dist.
+func pick_edge(ray_origin: Vector3, ray_dir: Vector3, max_dist: float = 0.3) -> Vector2i:
+	var edges: Array[Vector2i] = get_all_edges()
+	var best_edge: Vector2i = Vector2i(-1, -1)
+	var best_dist: float = INF
+	var dir_norm: Vector3 = ray_dir.normalized()
+	var ray_end: Vector3 = ray_origin + dir_norm * 1000.0
+	
+	for e in edges:
+		if e.x < vertices.size() and e.y < vertices.size():
+			var v0: Vector3 = vertices[e.x]
+			var v1: Vector3 = vertices[e.y]
+			var pts: PackedVector3Array = Geometry3D.get_closest_points_between_segments(ray_origin, ray_end, v0, v1)
+			if pts.size() >= 2:
+				var gap: float = pts[0].distance_to(pts[1])
+				var ray_t: float = ray_origin.distance_to(pts[0])
+				if gap <= max_dist and ray_t < best_dist:
+					best_dist = ray_t
+					best_edge = e
+	
+	return best_edge
+
+## Returns 3D midpoint of an edge
+func get_edge_midpoint(edge: Vector2i) -> Vector3:
+	if edge.x >= 0 and edge.y >= 0 and edge.x < vertices.size() and edge.y < vertices.size():
+		return (vertices[edge.x] + vertices[edge.y]) * 0.5
+	return Vector3.ZERO
+
+## Returns length of an edge in meters
+func get_edge_length(edge: Vector2i) -> float:
+	if edge.x >= 0 and edge.y >= 0 and edge.x < vertices.size() and edge.y < vertices.size():
+		return vertices[edge.x].distance_to(vertices[edge.y])
+	return 0.0
+
 ## Computes metric UV coordinate for a vertex on a face
 func compute_face_uv(vertex: Vector3, normal: Vector3, uv_scale: Vector2, uv_offset: Vector2) -> Vector2:
 	var abs_norm: Vector3 = normal.abs()
@@ -272,14 +328,17 @@ func to_array_mesh(materials: Array = []) -> ArrayMesh:
 			var uv_scale: Vector2 = faces[f_idx].get("uv_scale", Vector2.ONE)
 			var tris: PackedInt32Array = get_face_triangles(f_idx)
 			
-			for vert_idx in tris:
-				var v: Vector3 = vertices[vert_idx]
-				var uv: Vector2 = compute_face_uv(v, normal, uv_scale, uv_offset)
-				
-				st.set_normal(normal)
-				st.set_color(f_color)
-				st.set_uv(uv)
-				st.add_vertex(v)
+			var tri_count: int = tris.size() / 3
+			# Godot SurfaceTool expects CW front-facing triangles; GreyboxMeshData stores CCW outward faces.
+			for t in range(tri_count):
+				for corner in [tris[t * 3], tris[t * 3 + 2], tris[t * 3 + 1]]:
+					var v: Vector3 = vertices[corner]
+					var uv: Vector2 = compute_face_uv(v, normal, uv_scale, uv_offset)
+					
+					st.set_normal(normal)
+					st.set_color(f_color)
+					st.set_uv(uv)
+					st.add_vertex(v)
 		
 		st.generate_tangents()
 		st.commit(mesh)
@@ -390,5 +449,9 @@ func from_dict(d: Dictionary) -> void:
 ## Deep copy
 func clone() -> GreyboxMeshData:
 	var copy: GreyboxMeshData = GreyboxMeshData.new()
-	copy.from_dict(to_dict())
+	copy.vertices = vertices.duplicate()
+	for f in faces:
+		var f_copy: Dictionary = f.duplicate()
+		f_copy["indices"] = f.get("indices", PackedInt32Array()).duplicate()
+		copy.faces.append(f_copy)
 	return copy

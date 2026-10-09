@@ -64,9 +64,15 @@ static func export_mesh_data(mesh_data: GreyboxMeshData, file_path: String, obje
 	for m_id in mat_faces.keys():
 		var mat_name: String = "Material_%d" % m_id
 		obj_file.store_line("usemtl " + mat_name)
-		obj_file.store_line("s 1")
 		
+		var last_smooth: int = -1
 		for f_idx in mat_faces[m_id]:
+			var is_smooth: bool = mesh_data.faces[f_idx].get("smooth", false)
+			var smooth_state: int = 1 if is_smooth else 0
+			if smooth_state != last_smooth:
+				obj_file.store_line("s 1" if is_smooth else "s off")
+				last_smooth = smooth_state
+			
 			var indices: PackedInt32Array = mesh_data.get_face_indices(f_idx)
 			var vn_idx: int = f_idx + 1 # 1-based face normal index
 			
@@ -92,9 +98,12 @@ static func _export_mtl(mtl_path: String, mat_ids: Array) -> void:
 	mtl_file.store_line("# MTL file exported by Greyboxer")
 	for m_id in mat_ids:
 		var mat_name: String = "Material_%d" % m_id
+		var diffuse: Color = Color(0.8, 0.8, 0.8)
+		if m_id >= 0 and m_id < GreyboxMaterials.PRESET_COLORS.size():
+			diffuse = GreyboxMaterials.PRESET_COLORS[m_id].get("color", diffuse)
 		mtl_file.store_line("newmtl " + mat_name)
 		mtl_file.store_line("Ka 0.200000 0.200000 0.200000")
-		mtl_file.store_line("Kd 0.800000 0.800000 0.800000")
+		mtl_file.store_line("Kd %.6f %.6f %.6f" % [diffuse.r, diffuse.g, diffuse.b])
 		mtl_file.store_line("Ks 0.000000 0.000000 0.000000")
 		mtl_file.store_line("d 1.0")
 		mtl_file.store_line("illum 2")

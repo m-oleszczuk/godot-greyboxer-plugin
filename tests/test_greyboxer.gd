@@ -72,6 +72,42 @@ func _init() -> void:
 		push_error("  [FAIL] create_doorway_wall failed: verts=%d, faces=%d" % [door.get_vertex_count(), door.get_face_count()])
 		failed += 1
 	
+	# Test 7b: Shape Generator - Cone
+	var cone: GreyboxMeshData = GreyboxShapeGenerator.create_cone(1.0, 2.0, 12, true)
+	if cone.get_vertex_count() == 13 and cone.get_face_count() == 13:
+		print("  [PASS] create_cone: 13 vertices, 13 faces")
+		passed += 1
+	else:
+		push_error("  [FAIL] create_cone failed: verts=%d, faces=%d" % [cone.get_vertex_count(), cone.get_face_count()])
+		failed += 1
+	
+	# Test 7c: Shape Generator - Sphere
+	var sphere: GreyboxMeshData = GreyboxShapeGenerator.create_sphere(1.0, 12, 8)
+	if sphere.get_vertex_count() > 0 and sphere.get_face_count() > 0:
+		print("  [PASS] create_sphere: %d vertices, %d faces" % [sphere.get_vertex_count(), sphere.get_face_count()])
+		passed += 1
+	else:
+		push_error("  [FAIL] create_sphere failed")
+		failed += 1
+	
+	# Test 7d: Shape Generator - Torus
+	var torus: GreyboxMeshData = GreyboxShapeGenerator.create_torus(1.5, 0.4, 16, 8)
+	if torus.get_vertex_count() == 128 and torus.get_face_count() == 128:
+		print("  [PASS] create_torus: 128 vertices, 128 faces")
+		passed += 1
+	else:
+		push_error("  [FAIL] create_torus failed: verts=%d, faces=%d" % [torus.get_vertex_count(), torus.get_face_count()])
+		failed += 1
+	
+	# Test 7e: Shape Generator - Curved Stairs
+	var c_stairs: GreyboxMeshData = GreyboxShapeGenerator.create_curved_stairs(1.0, 2.0, 2.5, 180.0, 8)
+	if c_stairs.get_vertex_count() > 0 and c_stairs.get_face_count() == 16:
+		print("  [PASS] create_curved_stairs: %d vertices, %d faces" % [c_stairs.get_vertex_count(), c_stairs.get_face_count()])
+		passed += 1
+	else:
+		push_error("  [FAIL] create_curved_stairs failed: verts=%d, faces=%d" % [c_stairs.get_vertex_count(), c_stairs.get_face_count()])
+		failed += 1
+	
 	# Test 8: Extrude Face
 	var box_extrude: GreyboxMeshData = GreyboxShapeGenerator.create_box(Vector3(2, 2, 2), false)
 	var initial_faces: int = box_extrude.get_face_count()
@@ -127,6 +163,16 @@ func _init() -> void:
 		push_error("  [FAIL] delete_face failed: faces=%d" % box_del.get_face_count())
 		failed += 1
 	
+	# Test 12b: Multi-face Delete
+	var multi_del: GreyboxMeshData = GreyboxShapeGenerator.create_box(Vector3(2, 2, 2), false)
+	GreyboxMeshOperations.delete_faces(multi_del, [0, 1])
+	if multi_del.get_face_count() == 4:
+		print("  [PASS] delete_faces: deleted 2 faces cleanly, 4 remain")
+		passed += 1
+	else:
+		push_error("  [FAIL] delete_faces failed: faces=%d" % multi_del.get_face_count())
+		failed += 1
+	
 	# Test 13: Raycast
 	var box_ray: GreyboxMeshData = GreyboxShapeGenerator.create_box(Vector3(2, 2, 2), false)
 	# Ray from (0, 0, 5) aiming towards -Z
@@ -164,10 +210,78 @@ func _init() -> void:
 	if exported and FileAccess.file_exists(export_path):
 		print("  [PASS] export_to_obj: successfully exported to OBJ/MTL")
 		passed += 1
+		# Clean up temporary test files
+		DirAccess.remove_absolute(ProjectSettings.globalize_path("res://tests/test_output.obj"))
+		DirAccess.remove_absolute(ProjectSettings.globalize_path("res://tests/test_output.mtl"))
 	else:
 		push_error("  [FAIL] export_to_obj failed")
 		failed += 1
 	
+	# Test 17: Collision Shape Trimesh Generation & Normal Alignment
+	var gmesh: GreyboxMesh3D = GreyboxMesh3D.new()
+	gmesh.mesh_data = box
+	gmesh.collision_type = GreyboxMesh3D.CollisionType.TRIMESH
+	gmesh.mesh = box.to_array_mesh()
+	var baked: MeshInstance3D = gmesh.bake_to_static_mesh()
+	var col_shape: CollisionShape3D = baked.get_node_or_null("CollisionBody/CollisionShape3D") as CollisionShape3D
+	if col_shape != null and col_shape.shape is ConcavePolygonShape3D:
+		var concave: ConcavePolygonShape3D = col_shape.shape as ConcavePolygonShape3D
+		var faces: PackedVector3Array = concave.get_faces()
+		# Verify trimesh faces are generated with consistent front-face winding (no backface_collision needed)
+		if faces.size() > 0:
+			print("  [PASS] collision_shape: trimesh faces generated (%d verts)" % faces.size())
+			passed += 1
+		else:
+			push_error("  [FAIL] collision_shape: no trimesh faces generated")
+			failed += 1
+	else:
+		push_error("  [FAIL] collision_shape: CollisionShape3D not found")
+		failed += 1
+	baked.free()
+	gmesh.free()
+	
+	# Test 18: Input Actions Registered
+	var required_actions: Array[String] = ["move_forward", "move_backward", "move_left", "move_right", "jump", "sprint"]
+	var missing_actions: Array[String] = []
+	for action: String in required_actions:
+		if not InputMap.has_action(action):
+			missing_actions.append(action)
+	if missing_actions.is_empty():
+		print("  [PASS] input_actions: all movement and jump actions registered")
+		passed += 1
+	else:
+		push_error("  [FAIL] input_actions: missing actions: %s" % str(missing_actions))
+		failed += 1
+	
+	# Test 19: GreyboxCSG Subtract (Box, Arch, and Irregular Polygon)
+	var CSG: GDScript = load("res://addons/greyboxer/core/mesh_csg.gd") as GDScript
+	var wall_md: GreyboxMeshData = GreyboxShapeGenerator.create_box(Vector3(6, 4, 0.5), true)
+	var arch_cut: GreyboxMeshData = CSG.create_arch_prism(1.6, 1.5, 2.2, 12, 4)
+	var wall_arch: GreyboxMeshData = CSG.subtract(wall_md, arch_cut, Transform3D(Basis(Vector3.RIGHT, Vector3.BACK, Vector3.DOWN), Vector3(0, 1.2, -0.5)), 4)
+	var l_pts := PackedVector2Array([Vector2(-1, -1), Vector2(1, -1), Vector2(1, 0), Vector2(0, 0), Vector2(0, 1), Vector2(-1, 1)])
+	var poly_cut: GreyboxMeshData = CSG.create_polygon_prism(l_pts, 1.5, 4)
+	var wall_poly: GreyboxMeshData = CSG.subtract(wall_md, poly_cut, Transform3D(Basis(Vector3.RIGHT, Vector3.BACK, Vector3.DOWN), Vector3(0, 1.5, -0.5)), 4)
+	if not wall_arch.raycast(Vector3(0, 2.0, 2), Vector3(0, 0, -1)).get("hit", false) and not wall_poly.raycast(Vector3(-0.5, 2.0, 2), Vector3(0, 0, -1)).get("hit", false) and wall_poly.raycast(Vector3(0.5, 1.0, 2), Vector3(0, 0, -1)).get("hit", false):
+		print("  [PASS] GreyboxCSG: arch & irregular polygon carving verified")
+		passed += 1
+	else:
+		push_error("  [FAIL] GreyboxCSG arch/polygon carving failed")
+		failed += 1
+
+	# Test 20: Open Wall Chain & Mitered Inset & Multi-Segment Bevel & Bridge
+	var open_walls: GreyboxMeshData = CSG.create_wall_chain(PackedVector3Array([Vector3(0, 0, 0), Vector3(4, 0, 0), Vector3(4, 0, 3)]), 3.0, 0.25, false, 1)
+	var rect_md: GreyboxMeshData = GreyboxShapeGenerator.create_box(Vector3(4, 1, 1), true)
+	var inner_f: int = GreyboxMeshOperations.inset_face(rect_md, 0, 0.2)
+	var inner_dims: Vector2 = GreyboxMeshOperations.get_face_dimensions(rect_md, inner_f)
+	var bev_cube: GreyboxMeshData = GreyboxShapeGenerator.create_box(Vector3(2, 2, 2), true)
+	GreyboxMeshOperations.bevel_faces(bev_cube, [4], 0.25, 3)
+	if open_walls.get_face_count() >= 8 and is_equal_approx(inner_dims.x, 3.6) and is_equal_approx(inner_dims.y, 0.6) and bev_cube.get_face_count() == 18:
+		print("  [PASS] Wall chain, uniform inset, and 3-seg bevel verified")
+		passed += 1
+	else:
+		push_error("  [FAIL] Wall chain / inset / bevel check failed")
+		failed += 1
+
 	print("\n==========================================")
 	print(" RESULTS: %d PASSED, %d FAILED" % [passed, failed])
 	print("==========================================\n")

@@ -34,6 +34,14 @@ static func create_material(color: Color, world_triplanar: bool = true, grid_sca
 		mat.set_shader_parameter("base_color", color)
 		mat.set_shader_parameter("world_triplanar", world_triplanar)
 		mat.set_shader_parameter("grid_scale", grid_scale)
+		mat.set_shader_parameter("sub_divisions", 4.0)
+		mat.set_shader_parameter("grid_color", Color(1.0, 1.0, 1.0, 0.85))
+		mat.set_shader_parameter("sub_grid_color", Color(1.0, 1.0, 1.0, 0.25))
+		mat.set_shader_parameter("line_thickness", 0.02)
+		mat.set_shader_parameter("sub_line_thickness", 0.01)
+		mat.set_shader_parameter("checker_contrast", 0.06)
+		mat.set_shader_parameter("roughness", 0.65)
+		mat.set_shader_parameter("metallic", 0.0)
 	else:
 		# Fallback standard material if shader not loaded
 		var std_mat: StandardMaterial3D = StandardMaterial3D.new()
