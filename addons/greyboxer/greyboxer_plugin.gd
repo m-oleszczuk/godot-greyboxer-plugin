@@ -129,7 +129,7 @@ func _forward_3d_gui_input(viewport_camera: Camera3D, event: InputEvent) -> int:
 	if event is InputEventKey:
 		var k: InputEventKey = event as InputEventKey
 		if k.pressed and not k.echo:
-			# Alt+X: Quick Action Menu (tsitski/ProBuilder style)
+			# Alt+X: Quick Action Menu 
 			if k.alt_pressed and not k.ctrl_pressed and not k.meta_pressed and k.keycode == KEY_X:
 				if viewport_toolbar != null:
 					viewport_toolbar.show_quick_menu(Vector2(DisplayServer.mouse_get_position()))

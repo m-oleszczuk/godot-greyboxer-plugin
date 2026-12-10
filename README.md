@@ -1,7 +1,6 @@
 # Greyboxer for Godot 4
 
 > **Fast, in-engine 3D greyboxing, CSG carving, wall-drawing, and blockout modeling toolkit for Godot 4.**
-> Inspired by **ProBuilder**, **TrenchBroom**, and **tsitski ProBuilder Tools**.
 
 Built natively in pure GDScript for **Godot 4.x** (compatible with Forward+, Mobile, and Compatibility renderers). No C#, .NET, or external C++ dependencies required.
 
